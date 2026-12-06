@@ -1,5 +1,6 @@
 #include <RcppArmadillo.h>
 #include <cmath>
+#include <cstdlib>
 #include <random>
 #include "biophysicsutils_c.h"
 #include "carbon_c.h"
@@ -21,11 +22,26 @@
 
 // [CTFC patch] Sapwood area (cm2) used to limit leaf growth: for stool cohorts, the sapwood area
 // corresponding to the leaf area supported by the inherited root system (if larger than actual sapwood)
+// Stool vigour (MEDFATE_RESP_VIGOR, default 0.3): fraction of that sapwood area effectively available
+// to produce new shoots (bud/meristem limitation of resprouts)
+static inline double stoolVigour_c() {
+  static double v = -1.0;
+  if(v < 0.0) {
+    const char* e = std::getenv("MEDFATE_RESP_VIGOR");
+    v = 0.3;
+    if(e != nullptr) {
+      char* end = nullptr;
+      double val = std::strtod(e, &end);
+      if(end != e && val >= 0.0) v = val;
+    }
+  }
+  return(v);
+}
 static inline double stoolSapwoodArea_c(ModelInput& x, const std::vector<double>& SA, int j) {
   double sa = SA[j];
   if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
     double al2as = x.paramsAnatomy.Al2As[j];
-    if(al2as > 0.0) sa = std::max(sa, 10000.0*x.internalAllocation.stoolLeafAreaTarget[j]/al2as);
+    if(al2as > 0.0) sa = std::max(sa, stoolVigour_c()*10000.0*x.internalAllocation.stoolLeafAreaTarget[j]/al2as);
   }
   return(sa);
 }
@@ -421,7 +437,8 @@ void updateStructuralVariables_c(ModelInput& x,
         // [CTFC patch] stool cohorts: leaf area target is not limited by stool DBH, but by the leaf area
         // that the inherited root system can support
         if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
-          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]);
+          // the root-supported leaf area is also reduced by competition from larger trees (as the allometric target)
+          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]*exp(Cfbt[j]*ltba[j]));
         }
         // Update LAI_live using the target and living bud percent, if buds can be formed
         LAI_live[j] = x.internalAllocation.leafAreaTarget[j]*(crownBudPercent[j]/100.0)*N[j]/10000.0;
