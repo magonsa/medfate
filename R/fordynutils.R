@@ -3,7 +3,9 @@
   if(!("Z100" %in% names(forest$treeData))) forest$treeData$Z100 <- as.numeric(rep(NA, ntree))
   if(!("Age" %in% names(forest$treeData))) forest$treeData$Age <- as.numeric(rep(NA, ntree))
   if(!("ObsID" %in% names(forest$treeData))) forest$treeData$ObsID <- as.character(rep(NA, ntree))
-  forest$treeData <- forest$treeData[,c("Species", "N", "DBH", "Height", "Z50", "Z95","Z100", "Age", "ObsID")]
+  # [CTFC patch] root-supported leaf area of stool cohorts (NA for ordinary cohorts)
+  if(!("LAstool" %in% names(forest$treeData))) forest$treeData$LAstool <- as.numeric(rep(NA, ntree))
+  forest$treeData <- forest$treeData[,c("Species", "N", "DBH", "Height", "Z50", "Z95","Z100", "Age", "ObsID", "LAstool")]
   nshrub <- nrow(forest$shrubData)
   if(!("Z100" %in% names(forest$shrubData))) forest$shrubData$Z100 <- as.numeric(rep(NA, nshrub))
   if(!("Age" %in% names(forest$shrubData))) forest$shrubData$Age <- as.numeric(rep(NA, nshrub))
@@ -102,6 +104,17 @@
   planted_forest <- .checkForestColumns(planted_forest)
   recr_forest <- .checkForestColumns(recr_forest)
   resp_forest <- .checkForestColumns(resp_forest)
+  
+  # [CTFC patch] stools whose allometric (open-crown) leaf area has reached the leaf area
+  # supported by their inherited root system become ordinary cohorts
+  isStool <- !is.na(forest$treeData$LAstool)
+  if(any(isStool)) {
+    sp_st <- forest$treeData$Species[isStool]
+    LAallom <- species_parameter(sp_st, SpParams, "SLA")*species_parameter(sp_st, SpParams, "a_fbt")*
+      pmin(100, forest$treeData$DBH[isStool])^species_parameter(sp_st, SpParams, "b_fbt")
+    grad <- !is.na(LAallom) & (LAallom >= forest$treeData$LAstool[isStool])
+    forest$treeData$LAstool[which(isStool)[grad]] <- NA
+  }
   
   #Determine offsets
   treeOffset <- 0
@@ -278,6 +291,12 @@
                      SpParams, control)
   if("herbLAI" %in% names(xo)) xi$herbLAI <- xo$herbLAI
   if("herbLAImax" %in% names(xo)) xi$herbLAImax <- xo$herbLAImax
+  # [CTFC patch] pass stool root-supported leaf area to growth() (trees come first in cohort order)
+  xi$internalAllocation$stoolLeafAreaTarget <- c(forest$treeData$LAstool,
+                                                 rep(NA_real_, nrow(xi$internalAllocation) - nrow(forest$treeData)))
+  if(!("stoolLeafAreaTarget" %in% names(xo$internalAllocation))) {
+    xo$internalAllocation$stoolLeafAreaTarget <- rep(NA_real_, nrow(xo$internalAllocation))
+  }
   
 
   
@@ -303,7 +322,9 @@
   xi$internalPhenology[repl_vec,] <- xo$internalPhenology[sel_vec,, drop=FALSE]
   xi$internalWater[repl_vec,] <- xo$internalWater[sel_vec,, drop=FALSE]
   xi$internalCarbon[repl_vec,] <- xo$internalCarbon[sel_vec,, drop=FALSE]
+  stoolLAT <- xi$internalAllocation$stoolLeafAreaTarget
   xi$internalAllocation[repl_vec,] <- xo$internalAllocation[sel_vec,, drop=FALSE]
+  xi$internalAllocation$stoolLeafAreaTarget <- stoolLAT # [CTFC patch] keep updated (graduated) values
   
   # This causes loss of cohort identity and reinitizalization of vegetation state variables
   # except for cohorts with ObsID when control variable 'keepCohortsWithObsID = TRUE'
@@ -313,12 +334,21 @@
     # Only replace growth input if merging caused a reduction in woody cohorts
     if((nrow(merged_forest$treeData) < nrow(forest$treeData)) || (nrow(merged_forest$shrubData) < nrow(forest$shrubData))) {
       xi_merged <- growthInput(merged_forest, xo$soil, SpParams, control)
-      if(control$keepCohortsWithObsID && ("ObsID" %in% names(xi$above))) { # Try to copy values from spared cohorts into new growth input
+      # [CTFC patch] stool cohorts are spared from merging: keep their state as for cohorts with ObsID
+      ntr_m <- nrow(merged_forest$treeData)
+      xi_merged$internalAllocation$stoolLeafAreaTarget <- c(merged_forest$treeData$LAstool,
+                                                            rep(NA_real_, nrow(xi_merged$internalAllocation) - ntr_m))
+      keepObs <- control$keepCohortsWithObsID && ("ObsID" %in% names(xi$above))
+      spared_old <- !is.na(xi$internalAllocation$stoolLeafAreaTarget)
+      spared_new <- !is.na(xi_merged$internalAllocation$stoolLeafAreaTarget)
+      if(keepObs) {
+        spared_old <- spared_old | !is.na(xi$above$ObsID)
+        spared_new <- spared_new | !is.na(xi_merged$above$ObsID)
+      }
+      if((keepObs || any(spared_old)) && (sum(spared_old) == sum(spared_new))) { # Try to copy values from spared cohorts into new growth input
         # Determine sel_vec for spared cohorts
-        sel_vec <- rep(FALSE, nrow(xi$above))
-        sel_vec[!is.na(xi$above$ObsID)] <- TRUE
-        repl_vec <- rep(FALSE, nrow(xi_merged$above))
-        repl_vec[!is.na(xi_merged$above$ObsID)] <- TRUE
+        sel_vec <- spared_old
+        repl_vec <- spared_new
         
         # Replace previous state for spared cohorts
         xi_merged$cohorts[repl_vec,] <- xi$cohorts[sel_vec,, drop=FALSE]

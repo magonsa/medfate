@@ -131,11 +131,13 @@ forest_mergeTrees<-function(x, byDBHclass = TRUE, keepCohortsWithObsID = FALSE) 
   }
   td <- x$treeData
   td_spared <- NULL
-  if(keepCohortsWithObsID) {
-    if("ObsID" %in% names(td)) {
-      td_spared <- td[!is.na(td$ObsID), , drop = FALSE]
-      td <- td[is.na(td$ObsID), , drop = FALSE]
-    }
+  spare <- rep(FALSE, nrow(td))
+  if(keepCohortsWithObsID && ("ObsID" %in% names(td))) spare <- spare | !is.na(td$ObsID)
+  # [CTFC patch] stool cohorts (with root-supported leaf area LAstool) are never merged
+  if("LAstool" %in% names(td)) spare <- spare | !is.na(td$LAstool)
+  if(any(spare)) {
+    td_spared <- td[spare, , drop = FALSE]
+    td <- td[!spare, , drop = FALSE]
   }
   ntree <- nrow(td)
   x2 <- x
@@ -182,6 +184,9 @@ forest_mergeTrees<-function(x, byDBHclass = TRUE, keepCohortsWithObsID = FALSE) 
       }
     }
     if(!is.null(td_spared)) {
+      # [CTFC patch] align columns before binding spared and merged cohorts
+      for(nm in setdiff(names(td_spared), names(td_merged))) td_merged[[nm]] <- rep(NA, nrow(td_merged))
+      td_merged <- td_merged[, names(td_spared), drop = FALSE]
       x2$treeData <- rbind(td_spared, td_merged)
     } else {
       x2$treeData <- td_merged

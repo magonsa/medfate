@@ -19,6 +19,18 @@
 #include "numerical_solving_c.h"
 #include "meteoland/pet_c.hpp"
 
+// [CTFC patch] Sapwood area (cm2) used to limit leaf growth: for stool cohorts, the sapwood area
+// corresponding to the leaf area supported by the inherited root system (if larger than actual sapwood)
+static inline double stoolSapwoodArea_c(ModelInput& x, const std::vector<double>& SA, int j) {
+  double sa = SA[j];
+  if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
+    double al2as = x.paramsAnatomy.Al2As[j];
+    if(al2as > 0.0) sa = std::max(sa, 10000.0*x.internalAllocation.stoolLeafAreaTarget[j]/al2as);
+  }
+  return(sa);
+}
+
+
 const std::string units_g_ind = "g_ind";
 const std::string units_gC_m2 = "gC_m2";
 
@@ -406,6 +418,11 @@ void updateStructuralVariables_c(ModelInput& x,
         double leafBiomassNoComp = Afbt[j]*pow(std::min(100.0,DBH[j]), Bfbt[j])*exp(-0.0001*std::min(10000.0,N[j]));//Correct for high density packing
         LAI_nocomp[j] = x.paramsAnatomy.SLA[j]*leafBiomassNoComp*N[j]/10000.0; //LAI without competition effect
         x.internalAllocation.leafAreaTarget[j] = x.paramsAnatomy.SLA[j]*leafBiomassNoComp*exp(Cfbt[j]*ltba[j]); //Include competition effect in leaf biomass estimation
+        // [CTFC patch] stool cohorts: leaf area target is not limited by stool DBH, but by the leaf area
+        // that the inherited root system can support
+        if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
+          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]);
+        }
         // Update LAI_live using the target and living bud percent, if buds can be formed
         LAI_live[j] = x.internalAllocation.leafAreaTarget[j]*(crownBudPercent[j]/100.0)*N[j]/10000.0;
       }
@@ -878,8 +895,8 @@ void growthDay_private_c(GROWTH_RESULT& GROWTHres, GROWTHCommunicationStructures
             if(x.internalPhenology.phi[j]==1.0) x.internalAllocation.leafAreaPreformed[j] = 0.0;
           } else if((x.paramsPhenology.growthDeterminacy[j] == "intermediate") || (x.paramsPhenology.growthDeterminacy[j] == "indeterminate")) {
             deltaLApheno = std::max(LAlive - LAexpanded, 0.0);
-            deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*SA[j]*x.paramsGrowth.RGRleafmax[j]*(rleafcell/rcellmax));
-            if(!sinkLimitation) deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*SA[j]*x.paramsGrowth.RGRleafmax[j]); //Deactivates temperature and turgor limitation
+            deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*stoolSapwoodArea_c(x, SA, j)*x.paramsGrowth.RGRleafmax[j]*(rleafcell/rcellmax));
+            if(!sinkLimitation) deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*stoolSapwoodArea_c(x, SA, j)*x.paramsGrowth.RGRleafmax[j]); //Deactivates temperature and turgor limitation
             // if(j==1) Rcpp::Rcout << " preformed "<<x.internalAllocation.leafAreaPreformed[j];
             // if(j==1) Rcpp::Rcout << " indeterminate " << deltaLAsink <<"\n";
           }
@@ -1004,8 +1021,8 @@ void growthDay_private_c(GROWTH_RESULT& GROWTHres, GROWTHCommunicationStructures
               if(x.internalPhenology.phi[j]==1.0) x.internalAllocation.leafAreaPreformed[j] = 0.0;
             } else if(x.paramsPhenology.growthDeterminacy[j] == "intermediate" || x.paramsPhenology.growthDeterminacy[j] == "indeterminate") { // For intermediate or indeterminate growth species, once leaf area preformed is elongated they can continue growing
               deltaLApheno = std::max(LAlive - LAexpanded, 0.0);
-              deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*(1.0/((double) ntimesteps))*SA[j]*x.paramsGrowth.RGRleafmax[j]*(rleafcell/rcellmax));
-              if(!sinkLimitation) deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*(1.0/((double) ntimesteps))*SA[j]*x.paramsGrowth.RGRleafmax[j]); //Deactivates temperature and turgor limitation
+              deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*(1.0/((double) ntimesteps))*stoolSapwoodArea_c(x, SA, j)*x.paramsGrowth.RGRleafmax[j]*(rleafcell/rcellmax));
+              if(!sinkLimitation) deltaLAsink = std::min(deltaLApheno, (crownBudPercent[j]/100.0)*(1.0/((double) ntimesteps))*stoolSapwoodArea_c(x, SA, j)*x.paramsGrowth.RGRleafmax[j]); //Deactivates temperature and turgor limitation
             }
             //Grow at expense of stem sugar
             double deltaLAavailable = std::max(0.0, (starchSapwood[j]-minimumStarchForPrimaryGrowth)*(glucoseMolarMass*Volume_sapwood[j])/costPerLA);

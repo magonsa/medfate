@@ -452,6 +452,19 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       stool_forest$treeData$Height <- pmin(forest$treeData$Height, resp_H)
       if("Age" %in% names(stool_forest$treeData)) stool_forest$treeData$Age <- 0
       if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
+      ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
+      ## its inherited root system can support (LAstool, m2/ind): leaf area of the cut tree
+      ## (open-crown allometry) x MEDFATE_RESP_TARGET (default 1). growth() then lets stool leaf
+      ## area grow towards LAstool, independently of stool DBH (see growth_day_c.cpp).
+      if(Sys.getenv("MEDFATE_RESP_MECH", "") == "1") {
+        resp_G <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TARGET", "1")))
+        if(is.na(resp_G)) resp_G <- 1
+        a_fbt <- species_parameter(forest$treeData$Species, SpParams, "a_fbt")
+        sla <- species_parameter(forest$treeData$Species, SpParams, "SLA")
+        LAref <- sla*a_fbt*pmin(100, forest$treeData$DBH)^b_fbt
+        if("LAstool" %in% names(forest$treeData)) LAref <- pmax(LAref, forest$treeData$LAstool, na.rm = TRUE)
+        stool_forest$treeData$LAstool <- LAref*resp_G
+      }
       stool_forest$treeData <- stool_forest$treeData[!is.na(stool_forest$treeData$N) & stool_forest$treeData$N > 0, , drop = FALSE]
     } else {
       N_resprouting_cut <- N_surv_cut*pi*(forest$treeData$DBH/2)^2*1.82*10^(-0.053*5) 
@@ -477,6 +490,7 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   # Copy forest to inherit species and belowground information
   resp_forest <- emptyforest()
   resp_forest$treeData <- forest$treeData
+  if("LAstool" %in% names(resp_forest$treeData)) resp_forest$treeData$LAstool <- NA_real_ # [CTFC patch] only stools keep LAstool
   resp_forest$treeData$N <- N_resprouting
   resp_forest$treeData$DBH <- species_parameter(resp_forest$treeData$Species, SpParams, "RecrTreeDBH")
   resp_forest$treeData$DBH[is.na(resp_forest$treeData$DBH)] <- control$recrTreeDBH
@@ -519,6 +533,9 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
 
   ## [CTFC patch] add stool cohorts (not subject to the recruit density cap)
   if(!is.null(stool_forest) && nrow(stool_forest$treeData) > 0) {
+    if(("LAstool" %in% names(stool_forest$treeData)) && !("LAstool" %in% names(resp_forest$treeData))) {
+      resp_forest$treeData$LAstool <- rep(NA_real_, nrow(resp_forest$treeData))
+    }
     comunes <- intersect(names(resp_forest$treeData), names(stool_forest$treeData))
     resp_forest$treeData <- rbind(resp_forest$treeData[, comunes, drop = FALSE],
                                   stool_forest$treeData[, comunes, drop = FALSE])

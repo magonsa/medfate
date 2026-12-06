@@ -507,6 +507,12 @@ ModelInput::ModelInput(Rcpp::List x) : WaterBalanceModelInput(x){
     internalAllocation.sapwoodAreaTarget = Rcpp::as< std::vector<double> >(internalAllocationDF["sapwoodAreaTarget"]);
     internalAllocation.fineRootBiomassTarget = Rcpp::as< std::vector<double> >(internalAllocationDF["fineRootBiomassTarget"]);
     if(internalAllocationDF.containsElementNamed("crownBudPercent")) internalAllocation.crownBudPercent = Rcpp::as< std::vector<double> >(internalAllocationDF["crownBudPercent"]);
+    // [CTFC patch] stool cohorts: leaf area supported by the inherited root system
+    if(internalAllocationDF.containsElementNamed("stoolLeafAreaTarget")) {
+      internalAllocation.stoolLeafAreaTarget = Rcpp::as< std::vector<double> >(internalAllocationDF["stoolLeafAreaTarget"]);
+    } else {
+      internalAllocation.stoolLeafAreaTarget = std::vector<double>(internalAllocationDF.nrow(), medfate::NA_DOUBLE);
+    }
   }
   
   //Internal snag variables
