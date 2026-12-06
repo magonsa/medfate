@@ -401,9 +401,9 @@ void fillCarbonCompartments_c(CarbonCompartments& cc, ModelInput& x, const std::
       cc.HeartwoodStructuralBiomass[j] = 0.0;
     }
     cc.LeafStorageVolume[j] = leafStorageVolume_c(LAI_expanded[j],  N[j], SLA[j], LeafDensity[j]);
-    cc.SapwoodStorageVolume[j] = sapwoodStorageVolume_c(SA[j], H[j], Lj, Vj, WoodDensity[j], conduit2sapwood[j]);
+    cc.SapwoodStorageVolume[j] = sapwoodStorageVolume_c(stoolStorageSapwoodArea_c(x, SA[j], j), H[j], Lj, Vj, WoodDensity[j], conduit2sapwood[j]);
     cc.LeafStarchCapacity[j] = leafStarchCapacity_c(LAI_expanded[j],  N[j], SLA[j], LeafDensity[j]);
-    cc.SapwoodStarchCapacity[j] =  sapwoodStarchCapacity_c(SA[j], H[j], Lj, Vj, WoodDensity[j], conduit2sapwood[j]);
+    cc.SapwoodStarchCapacity[j] =  sapwoodStarchCapacity_c(stoolStorageSapwoodArea_c(x, SA[j], j), H[j], Lj, Vj, WoodDensity[j], conduit2sapwood[j]);
     cc.LeafStarchMaximumConcentration[j] = cc.LeafStarchCapacity[j]/cc.LeafStorageVolume[j];
     cc.SapwoodStarchMaximumConcentration[j] = cc.SapwoodStarchCapacity[j]/cc.SapwoodStorageVolume[j];
     if(cc.LeafStorageVolume[j]==0.0) cc.LeafStarchMaximumConcentration[j] = 0.0;

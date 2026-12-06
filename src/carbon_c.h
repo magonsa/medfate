@@ -1,9 +1,25 @@
 #include <RcppArmadillo.h>
 #include "medfate.h"
 #include "modelInput_c.h"
+#include <cmath>
+#include <algorithm>
+
+
 
 #ifndef CARBON_C_H
 #define CARBON_C_H
+
+// [CTFC patch] Sapwood area (cm2) used to compute the storage volume of stool cohorts: the sapwood
+// corresponding to the leaf area supported by the inherited root system, standing for the
+// carbohydrate storage of the stump/lignotuber and roots (structural biomass is not changed)
+inline double stoolStorageSapwoodArea_c(ModelInput& x, double SAj, int j) {
+  double sa = SAj;
+  if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
+    double al2as = x.paramsAnatomy.Al2As[j];
+    if(al2as > 0.0) sa = std::max(sa, 10000.0*x.internalAllocation.stoolLeafAreaTarget[j]/al2as);
+  }
+  return(sa);
+}
 
 
 const double carbonMolarMass = 12.0107; //g*mol-1

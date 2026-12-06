@@ -1410,7 +1410,7 @@ void growthDay_private_c(GROWTH_RESULT& GROWTHres, GROWTHCommunicationStructures
       Vj[l] = x.belowLayers.V(j,l);
       Lj[l] = x.belowLayers.L(j,l);
     }
-    double newVolumeSapwood = sapwoodStorageVolume_c(SA[j], H[j], Lj, Vj, WoodDensity[j], x.paramsAnatomy.conduit2sapwood[j]);
+    double newVolumeSapwood = sapwoodStorageVolume_c(stoolStorageSapwoodArea_c(x, SA[j], j), H[j], Lj, Vj, WoodDensity[j], x.paramsAnatomy.conduit2sapwood[j]);
     double newVolumeLeaves = leafStorageVolume_c(LAI_expanded[j],  N[j], SLA[j], LeafDensity[j]);
     if(newVolumeLeaves > 0.0) {
       sugarLeaf[j] = std::max(0.0, sugarLeaf[j]*(Volume_leaves[j]/newVolumeLeaves));
