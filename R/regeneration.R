@@ -428,11 +428,11 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   } else {
     Cover_resprouting <- numeric(0)
   }
-  ## [PARCHE CTFC provisional] Rebrote tras corta como cepa con reservas:
-  ## si MEDFATE_RESP_F (0-1) está definida, cada cepa cortada rebrota como UNA cohorte-cepa
-  ## cuya área foliar inicial es MEDFATE_RESP_F x la del pie cortado (LA ~ DBH^b_fbt, por eso
-  ## DBH_eq = DBH_cortado * F^(1/b_fbt)), con altura MEDFATE_RESP_H (cm, por defecto 200).
-  ## Sin la variable, comportamiento original de medfate.
+  ## [CTFC provisional patch] Post-harvest resprouting as stool cohorts:
+  ## if MEDFATE_RESP_F (0-1) is set, each cut tree resprouts as ONE stool cohort whose
+  ## initial leaf area is MEDFATE_RESP_F x that of the cut tree (LA ~ DBH^b_fbt, hence
+  ## DBH_eq = DBH_cut * F^(1/b_fbt)), with height MEDFATE_RESP_H (cm, default 200).
+  ## If the variable is not set, the original medfate behaviour is kept.
   resp_F <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_F", "")))
   usa_cepa <- !is.na(resp_F) && resp_F > 0 && !is.null(management_results)
   stool_forest <- NULL
@@ -458,8 +458,8 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       N_resprouting <- N_resprouting + N_resprouting_cut
     }
     if(usa_cepa && n_shrubs > 0) {
-      ## [PARCHE CTFC] matorral cortado: rebrota con F x su cobertura y su altura original,
-      ## sin el tope de cobertura de los reclutas (MEDFATE_RESP_F_SHRUB, por defecto = MEDFATE_RESP_F)
+      ## [CTFC patch] cut shrubs resprout with F x their cover and their original height,
+      ## without the recruit cover cap (MEDFATE_RESP_F_SHRUB, default = MEDFATE_RESP_F)
       resp_Fs <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_F_SHRUB", as.character(resp_F))))
       if(is.na(resp_Fs)) resp_Fs <- resp_F
       stool_shrub <- forest$shrubData
@@ -517,7 +517,7 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   RecrTreeDensity[is.na(RecrTreeDensity)] <- control$recrTreeDensity
   resp_forest$treeData$N <- pmin(RecrTreeDensity, resp_forest$treeData$N) #Truncates maximum tree density 
 
-  ## [PARCHE CTFC] añadir las cohortes-cepa (sin el tope de densidad de reclutas)
+  ## [CTFC patch] add stool cohorts (not subject to the recruit density cap)
   if(!is.null(stool_forest) && nrow(stool_forest$treeData) > 0) {
     comunes <- intersect(names(resp_forest$treeData), names(stool_forest$treeData))
     resp_forest$treeData <- rbind(resp_forest$treeData[, comunes, drop = FALSE],
