@@ -60,6 +60,26 @@ static inline double stoolCurrentLeafArea_c(ModelInput& x, double SAj, int j) {
   double LAsap = x.paramsAnatomy.Al2As[j]*SAj/10000.0;
   return(std::min(LAroot, std::max(stoolInitialFraction_c()*LAroot, LAsap)));
 }
+// [CTFC patch] A stool carries many sprouts, not one stem: for the same total sapwood area, the
+// cambium perimeter of n sprouts is sqrt(n) times that of one equivalent stem. Number of sprouts
+// per stool from MEDFATE_RESP_SHOOTS (default 1 = no effect).
+static inline double stoolShootFactor_c() {
+  static double f = -1.0;
+  if(f < 0.0) {
+    const char* e = std::getenv("MEDFATE_RESP_SHOOTS");
+    f = 1.0;
+    if(e != nullptr) {
+      char* end = nullptr;
+      double val = std::strtod(e, &end);
+      if(end != e && val >= 1.0) f = std::sqrt(val);
+    }
+  }
+  return(f);
+}
+static inline double stoolPerimeterFactor_c(ModelInput& x, int j) {
+  if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) return(stoolShootFactor_c());
+  return(1.0);
+}
 static inline double stoolSapwoodArea_c(ModelInput& x, const std::vector<double>& SA, int j) {
   double sa = SA[j];
   if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
@@ -960,8 +980,8 @@ void growthDay_private_c(GROWTH_RESULT& GROWTHres, GROWTHCommunicationStructures
           double deltaSAsink = NA_REAL;
           
           if(!std::isnan(DBH[j])) { //Trees
-            deltaSAsink = (3.141592*DBH[j]*x.paramsGrowth.RGRcambiummax[j]*(rcambiumcell/rcellmax));
-            if(!sinkLimitation) deltaSAsink = 3.141592*DBH[j]*x.paramsGrowth.RGRcambiummax[j]; //Deactivates temperature and turgor limitation
+            deltaSAsink = (3.141592*DBH[j]*stoolPerimeterFactor_c(x, j)*x.paramsGrowth.RGRcambiummax[j]*(rcambiumcell/rcellmax));
+            if(!sinkLimitation) deltaSAsink = 3.141592*DBH[j]*stoolPerimeterFactor_c(x, j)*x.paramsGrowth.RGRcambiummax[j]; //Deactivates temperature and turgor limitation
           } else { // Shrubs
             deltaSAsink = (SA[j]*x.paramsGrowth.RGRsapwoodmax[j]*(rcambiumcell/rcellmax));
             if(!sinkLimitation) deltaSAsink = SA[j]*x.paramsGrowth.RGRsapwoodmax[j]; //Deactivates temperature and turgor limitation
@@ -1084,8 +1104,8 @@ void growthDay_private_c(GROWTH_RESULT& GROWTHres, GROWTHCommunicationStructures
           if(SA[j]*(1.0 - StemPLC[j]) < x.internalAllocation.sapwoodAreaTarget[j]) {
             double deltaSAsink = NA_REAL;
             if(!std::isnan(DBH[j])) { //Trees
-              deltaSAsink = (3.141592*DBH[j]*x.paramsGrowth.RGRcambiummax[j]*(rcambiumcell/rcellmax))/((double) ntimesteps);
-              if(!sinkLimitation) deltaSAsink = 3.141592*DBH[j]*x.paramsGrowth.RGRcambiummax[j]/((double) ntimesteps); //Deactivates temperature and turgor limitation
+              deltaSAsink = (3.141592*DBH[j]*stoolPerimeterFactor_c(x, j)*x.paramsGrowth.RGRcambiummax[j]*(rcambiumcell/rcellmax))/((double) ntimesteps);
+              if(!sinkLimitation) deltaSAsink = 3.141592*DBH[j]*stoolPerimeterFactor_c(x, j)*x.paramsGrowth.RGRcambiummax[j]/((double) ntimesteps); //Deactivates temperature and turgor limitation
             } else { // Shrubs
               deltaSAsink = (SA[j]*x.paramsGrowth.RGRsapwoodmax[j]*(rcambiumcell/rcellmax))/((double) ntimesteps);
               if(!sinkLimitation) deltaSAsink = SA[j]*x.paramsGrowth.RGRsapwoodmax[j]/((double) ntimesteps); //Deactivates temperature and turgor limitation
