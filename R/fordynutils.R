@@ -14,6 +14,14 @@
   return(forest)
 }
 
+# [CTFC patch] root-supported leaf area of each cohort, in growth input order (trees first), NA if not a stool
+.stoolTargetVector <- function(forest, ncoh) {
+  ntree <- nrow(forest$treeData)
+  st <- forest$treeData$LAstool
+  if(is.null(st) || length(st) != ntree) st <- rep(NA_real_, ntree)
+  c(as.numeric(st), rep(NA_real_, ncoh - ntree))
+}
+
 .ageSnagCohorts<-function(xo) {
   oldSnagData <- xo$internalSnags
   if(nrow(oldSnagData)>0) {
@@ -292,8 +300,7 @@
   if("herbLAI" %in% names(xo)) xi$herbLAI <- xo$herbLAI
   if("herbLAImax" %in% names(xo)) xi$herbLAImax <- xo$herbLAImax
   # [CTFC patch] pass stool root-supported leaf area to growth() (trees come first in cohort order)
-  xi$internalAllocation$stoolLeafAreaTarget <- c(forest$treeData$LAstool,
-                                                 rep(NA_real_, nrow(xi$internalAllocation) - nrow(forest$treeData)))
+  xi$internalAllocation$stoolLeafAreaTarget <- .stoolTargetVector(forest, nrow(xi$internalAllocation))
   if(!("stoolLeafAreaTarget" %in% names(xo$internalAllocation))) {
     xo$internalAllocation$stoolLeafAreaTarget <- rep(NA_real_, nrow(xo$internalAllocation))
   }
@@ -336,8 +343,7 @@
       xi_merged <- growthInput(merged_forest, xo$soil, SpParams, control)
       # [CTFC patch] stool cohorts are spared from merging: keep their state as for cohorts with ObsID
       ntr_m <- nrow(merged_forest$treeData)
-      xi_merged$internalAllocation$stoolLeafAreaTarget <- c(merged_forest$treeData$LAstool,
-                                                            rep(NA_real_, nrow(xi_merged$internalAllocation) - ntr_m))
+      xi_merged$internalAllocation$stoolLeafAreaTarget <- .stoolTargetVector(merged_forest, nrow(xi_merged$internalAllocation))
       keepObs <- control$keepCohortsWithObsID && ("ObsID" %in% names(xi$above))
       spared_old <- !is.na(xi$internalAllocation$stoolLeafAreaTarget)
       spared_new <- !is.na(xi_merged$internalAllocation$stoolLeafAreaTarget)

@@ -191,6 +191,10 @@ forest_mergeTrees<-function(x, byDBHclass = TRUE, keepCohortsWithObsID = FALSE) 
     } else {
       x2$treeData <- td_merged
     }
+    # [CTFC patch] keep the LAstool column (NA for merged cohorts) if the input had it
+    if(("LAstool" %in% names(x$treeData)) && !("LAstool" %in% names(x2$treeData))) {
+      x2$treeData$LAstool <- rep(NA_real_, nrow(x2$treeData))
+    }
   }
   return(x2)
 }
