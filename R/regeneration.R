@@ -454,11 +454,11 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
       ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
       ## its inherited root system can support (LAstool, m2/ind): leaf area of the cut tree
-      ## (open-crown allometry) x MEDFATE_RESP_TARGET (default 1). growth() then lets stool leaf
-      ## area grow towards LAstool, independently of stool DBH (see growth_day_c.cpp).
+      ## (open-crown allometry). In growth(), stools can first carry a fraction of LAstool
+      ## (MEDFATE_RESP_TARGET, default 0.6) and then the leaf area supported by the sapwood
+      ## their sprouts build, up to LAstool, independently of stool DBH (see growth_day_c.cpp).
       if(Sys.getenv("MEDFATE_RESP_MECH", "") == "1") {
-        resp_G <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TARGET", "1")))
-        if(is.na(resp_G)) resp_G <- 1
+        resp_G <- 1
         a_fbt <- species_parameter(forest$treeData$Species, SpParams, "a_fbt")
         sla <- species_parameter(forest$treeData$Species, SpParams, "SLA")
         LAref <- sla*a_fbt*pmin(100, forest$treeData$DBH)^b_fbt

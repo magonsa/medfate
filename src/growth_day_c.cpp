@@ -37,6 +37,29 @@ static inline double stoolVigour_c() {
   }
   return(v);
 }
+// [CTFC patch] Initial fraction of the root-supported leaf area that stools can carry before
+// their sprouts have built sapwood (MEDFATE_RESP_TARGET, default 0.6)
+static inline double stoolInitialFraction_c() {
+  static double f = -1.0;
+  if(f < 0.0) {
+    const char* e = std::getenv("MEDFATE_RESP_TARGET");
+    f = 0.6;
+    if(e != nullptr) {
+      char* end = nullptr;
+      double val = std::strtod(e, &end);
+      if(end != e && val >= 0.0) f = std::min(1.0, val);
+    }
+  }
+  return(f);
+}
+// [CTFC patch] Leaf area (m2/ind) that a stool can carry: at least the initial fraction of the
+// root-supported leaf area, then the leaf area supported by the sapwood its sprouts have built
+// (Huber value, Al2As), never more than the root-supported leaf area
+static inline double stoolCurrentLeafArea_c(ModelInput& x, double SAj, int j) {
+  double LAroot = x.internalAllocation.stoolLeafAreaTarget[j];
+  double LAsap = x.paramsAnatomy.Al2As[j]*SAj/10000.0;
+  return(std::min(LAroot, std::max(stoolInitialFraction_c()*LAroot, LAsap)));
+}
 static inline double stoolSapwoodArea_c(ModelInput& x, const std::vector<double>& SA, int j) {
   double sa = SA[j];
   if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
@@ -438,7 +461,7 @@ void updateStructuralVariables_c(ModelInput& x,
         // that the inherited root system can support
         if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
           // the root-supported leaf area is also reduced by competition from larger trees (as the allometric target)
-          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]*exp(Cfbt[j]*ltba[j]));
+          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], stoolCurrentLeafArea_c(x, SA[j], j)*exp(Cfbt[j]*ltba[j]));
         }
         // Update LAI_live using the target and living bud percent, if buds can be formed
         LAI_live[j] = x.internalAllocation.leafAreaTarget[j]*(crownBudPercent[j]/100.0)*N[j]/10000.0;
@@ -536,6 +559,12 @@ void updateStructuralVariables_c(ModelInput& x,
         }
         x.internalAllocation.fineRootBiomassTarget[j] = fineRootBiomassPerIndividual_c(x.soil.getKsat(), VGrhizo_target, LAI_live[j], N[j],
                                                                                        x.paramsAnatomy.SRL[j], x.paramsAnatomy.FineRootDensity[j], x.paramsAnatomy.RLD[j]);
+      }
+      // [CTFC patch] stool sprouts build sapwood towards the capacity of the inherited root system
+      // (sapwood needed to carry the root-supported leaf area), so that the leaf area they can carry
+      // rises with their own growth (see stoolCurrentLeafArea_c)
+      if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j]) && (x.paramsAnatomy.Al2As[j] > 0.0)) {
+        x.internalAllocation.sapwoodAreaTarget[j] = std::max(x.internalAllocation.sapwoodAreaTarget[j], 10000.0*x.internalAllocation.stoolLeafAreaTarget[j]/x.paramsAnatomy.Al2As[j]);
       }
     }
   }
