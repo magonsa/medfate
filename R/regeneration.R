@@ -467,13 +467,16 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
         if("LAstool" %in% names(forest$treeData)) LAref <- pmax(LAref, forest$treeData$LAstool, na.rm = TRUE)
         stool_forest$treeData$LAstool <- LAref*resp_G
       }
-      stool_forest$treeData <- stool_forest$treeData[!is.na(stool_forest$treeData$N) & stool_forest$treeData$N > 0, , drop = FALSE]
+      cut_cls <- floor((forest$treeData$DBH + 2.5)/5) # 5-cm DBH class of the cut tree
+      keep_st <- !is.na(stool_forest$treeData$N) & stool_forest$treeData$N > 0
+      stool_forest$treeData <- stool_forest$treeData[keep_st, , drop = FALSE]
+      cut_cls <- cut_cls[keep_st]
       ## [CTFC patch] if MEDFATE_RESP_GROUP = 1, stools created by the same cut are grouped by species
-      ## and 5-cm DBH class (same classes as forest_mergeTrees), to limit the number of cohorts.
-      ## N is summed, DBH is the quadratic mean (basal area is kept), height and roots are
+      ## and 5-cm DBH class of the cut tree (same classes as forest_mergeTrees), to limit the number
+      ## of cohorts. N is summed, DBH is the quadratic mean (basal area is kept), height and roots are
       ## weighted by basal area and LAstool by N (total root-supported leaf area is kept).
       if((Sys.getenv("MEDFATE_RESP_GROUP", "") == "1") && nrow(stool_forest$treeData) > 1) {
-        stool_forest$treeData <- .groupStools(stool_forest$treeData)
+        stool_forest$treeData <- .groupStools(stool_forest$treeData, cut_cls)
       }
     } else {
       N_resprouting_cut <- N_surv_cut*pi*(forest$treeData$DBH/2)^2*1.82*10^(-0.053*5) 
@@ -567,9 +570,10 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   return(resp_forest)
 }
 
-## [CTFC patch] Group stool cohorts (rows of a treeData) by species and 5-cm DBH class
-.groupStools <- function(td) {
-  cls <- floor((td$DBH + 2.5)/5)
+## [CTFC patch] Group stool cohorts (rows of a treeData) by species and DBH class of the cut tree
+## (cls; if missing, the 5-cm class of the stool DBH)
+.groupStools <- function(td, cls = NULL) {
+  if(is.null(cls) || length(cls) != nrow(td)) cls <- floor((td$DBH + 2.5)/5)
   key <- paste(td$Species, cls, sep = "_")
   if(!any(duplicated(key))) return(td)
   ba <- td$N*td$DBH^2
