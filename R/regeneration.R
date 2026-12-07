@@ -450,7 +450,7 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       stool_forest$treeData$N <- N_surv_cut
       stool_forest$treeData$DBH <- pmax(recr_dbh, forest$treeData$DBH * resp_F^(1/b_fbt))
       stool_forest$treeData$Height <- pmin(forest$treeData$Height, resp_H)
-      if("Age" %in% names(stool_forest$treeData)) stool_forest$treeData$Age <- 0
+      stool_forest$treeData$Age <- 0 # [CTFC patch] years since the cut (used by the stool leaf area ceiling)
       if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
       ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
       ## its inherited root system can support (LAstool, m2/ind): leaf area that the cut tree

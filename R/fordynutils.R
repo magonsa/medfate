@@ -22,6 +22,25 @@
   c(as.numeric(st), rep(NA_real_, ncoh - ntree))
 }
 
+## [CTFC patch] Leaf area that stools may carry this year: a fraction of the root-supported leaf area
+## that rises with years since the cut (stool Age),
+##   LAstool * (T0 + (1 - T0) * (1 - exp(-Age/tau)))
+## with T0 = MEDFATE_RESP_T0 (default 0.6) and tau = MEDFATE_RESP_TAU (years; 0 or unset = no limit)
+.stoolCeilingVector <- function(forest, ncoh) {
+  st <- .stoolTargetVector(forest, ncoh)
+  tau <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TAU", "0")))
+  if(is.na(tau) || tau <= 0) return(st)
+  t0 <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_T0", "0.6")))
+  if(is.na(t0)) t0 <- 0.6
+  t0 <- min(1, max(0, t0))
+  ntree <- nrow(forest$treeData)
+  age <- forest$treeData$Age
+  if(is.null(age) || length(age) != ntree) age <- rep(NA_real_, ntree)
+  f <- t0 + (1 - t0)*(1 - exp(-pmax(0, age)/tau))
+  f[is.na(f)] <- 1
+  st*c(f, rep(1, ncoh - ntree))
+}
+
 .ageSnagCohorts<-function(xo) {
   oldSnagData <- xo$internalSnags
   if(nrow(oldSnagData)>0) {
@@ -299,8 +318,12 @@
   if("herbLAImax" %in% names(xo)) xi$herbLAImax <- xo$herbLAImax
   # [CTFC patch] pass stool root-supported leaf area to growth() (trees come first in cohort order)
   xi$internalAllocation$stoolLeafAreaTarget <- .stoolTargetVector(forest, nrow(xi$internalAllocation))
+  xi$internalAllocation$stoolLeafAreaCeiling <- .stoolCeilingVector(forest, nrow(xi$internalAllocation))
   if(!("stoolLeafAreaTarget" %in% names(xo$internalAllocation))) {
     xo$internalAllocation$stoolLeafAreaTarget <- rep(NA_real_, nrow(xo$internalAllocation))
+  }
+  if(!("stoolLeafAreaCeiling" %in% names(xo$internalAllocation))) {
+    xo$internalAllocation$stoolLeafAreaCeiling <- rep(NA_real_, nrow(xo$internalAllocation))
   }
   
 
@@ -328,8 +351,10 @@
   xi$internalWater[repl_vec,] <- xo$internalWater[sel_vec,, drop=FALSE]
   xi$internalCarbon[repl_vec,] <- xo$internalCarbon[sel_vec,, drop=FALSE]
   stoolLAT <- xi$internalAllocation$stoolLeafAreaTarget
+  stoolLAC <- xi$internalAllocation$stoolLeafAreaCeiling
   xi$internalAllocation[repl_vec,] <- xo$internalAllocation[sel_vec,, drop=FALSE]
   xi$internalAllocation$stoolLeafAreaTarget <- stoolLAT # [CTFC patch] keep updated (graduated) values
+  xi$internalAllocation$stoolLeafAreaCeiling <- stoolLAC # [CTFC patch] keep this year's values
   
   # This causes loss of cohort identity and reinitizalization of vegetation state variables
   # except for cohorts with ObsID when control variable 'keepCohortsWithObsID = TRUE'
@@ -342,6 +367,7 @@
       # [CTFC patch] stool cohorts are spared from merging: keep their state as for cohorts with ObsID
       ntr_m <- nrow(merged_forest$treeData)
       xi_merged$internalAllocation$stoolLeafAreaTarget <- .stoolTargetVector(merged_forest, nrow(xi_merged$internalAllocation))
+      xi_merged$internalAllocation$stoolLeafAreaCeiling <- .stoolCeilingVector(merged_forest, nrow(xi_merged$internalAllocation))
       keepObs <- control$keepCohortsWithObsID && ("ObsID" %in% names(xi$above))
       spared_old <- !is.na(xi$internalAllocation$stoolLeafAreaTarget)
       spared_new <- !is.na(xi_merged$internalAllocation$stoolLeafAreaTarget)

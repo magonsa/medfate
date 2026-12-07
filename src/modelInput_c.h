@@ -307,6 +307,7 @@ struct InternalAllocation {
   std::vector<double> fineRootBiomassTarget;
   std::vector<double> crownBudPercent;
   std::vector<double> stoolLeafAreaTarget; // [CTFC patch] leaf area (m2/ind) supported by the inherited root system of stool cohorts (NA otherwise)
+  std::vector<double> stoolLeafAreaCeiling; // [CTFC patch] leaf area (m2/ind) that stool cohorts may carry this year (NA otherwise)
 };
 
 struct InternalSnags {

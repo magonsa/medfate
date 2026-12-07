@@ -513,6 +513,11 @@ ModelInput::ModelInput(Rcpp::List x) : WaterBalanceModelInput(x){
     } else {
       internalAllocation.stoolLeafAreaTarget = std::vector<double>(internalAllocationDF.nrow(), medfate::NA_DOUBLE);
     }
+    if(internalAllocationDF.containsElementNamed("stoolLeafAreaCeiling")) {
+      internalAllocation.stoolLeafAreaCeiling = Rcpp::as< std::vector<double> >(internalAllocationDF["stoolLeafAreaCeiling"]);
+    } else {
+      internalAllocation.stoolLeafAreaCeiling = internalAllocation.stoolLeafAreaTarget;
+    }
   }
   
   //Internal snag variables
