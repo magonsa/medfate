@@ -279,9 +279,19 @@
   
   # 4.1 Increase forest age for existing cohorts
   forest$treeData$Age <- forest$treeData$Age + 1
-  # [CTFC patch] add the fraction of PAR that reached the ground this year to the light dose of stools
+  # [CTFC patch] add the fraction of PAR received this year to the light dose of stools: at the top of
+  # the stool crown if MEDFATE_RESP_LIGHT_AT = "stool" (from the simulated leaf area of the other
+  # cohorts), otherwise the fraction reaching the ground
   isStoolD <- !is.na(forest$treeData$LAstool)
-  if(any(isStoolD) && !is.na(groundLight)) {
+  stoolLight <- rep(NA_real_, nrow(forest$treeData))
+  if(any(isStoolD) && (Sys.getenv("MEDFATE_RESP_LIGHT_AT", "ground") == "stool")) {
+    stoolLight <- .stoolCrownTopLight(forest, xo)
+  }
+  if(any(isStoolD) && !all(is.na(stoolLight[isStoolD]))) {
+    d0 <- forest$treeData$LightDose[isStoolD]
+    d0[is.na(d0)] <- 0
+    forest$treeData$LightDose[isStoolD] <- d0 + pmin(1, pmax(0, stoolLight[isStoolD]))
+  } else if(any(isStoolD) && !is.na(groundLight)) {
     d0 <- forest$treeData$LightDose[isStoolD]
     d0[is.na(d0)] <- 0
     forest$treeData$LightDose[isStoolD] <- d0 + min(1, max(0, groundLight))
@@ -744,4 +754,39 @@
   c_fbt[is.na(c_fbt)] <- 0
   ltba <- plant_largerTreeBasalArea(forest, SpParams, self_proportion = 1.0)[seq_len(nrow(td))]
   sla*a_fbt*pmin(100, td$DBH)^b_fbt*exp(-0.0001*pmin(10000, td$N))*exp(c_fbt*ltba)
+}
+
+## [CTFC patch] Fraction of PAR reaching the top of the crown of each tree cohort, from the simulated
+## leaf area (live + dead) of all cohorts at the end of the year (same light extinction as
+## medfate's basic light model). Returns NA if the growth state does not match the forest.
+.stoolCrownTopLight <- function(forest, xo) {
+  ntree <- nrow(forest$treeData)
+  out <- rep(NA_real_, ntree)
+  ab <- xo$above
+  if(is.null(ab) || ntree == 0 || nrow(ab) < ntree) return(out)
+  if(!all(c("H", "CR", "LAI_live") %in% names(ab))) return(out)
+  isTreeX <- !is.na(ab$DBH)
+  if(sum(isTreeX) != ntree) return(out)
+  k <- xo$paramsInterception$kPAR
+  if(is.null(k) || length(k) != nrow(ab)) return(out)
+  lai <- ab$LAI_live
+  if("LAI_dead" %in% names(ab)) lai <- lai + ab$LAI_dead
+  lai[is.na(lai)] <- 0
+  H <- ab$H
+  cbh <- H*(1 - ab$CR)
+  propAbove <- function(z) {
+    mu <- (H + cbh)/2
+    sd <- (H - cbh)/3
+    z1 <- pmin(pmax(z, cbh), H)
+    p <- (pnorm((H - mu)/sd) - pnorm((z1 - mu)/sd))/0.8663856
+    p[!is.finite(p)] <- 0
+    pmin(1, pmax(0, p))
+  }
+  Htree <- H[isTreeX]
+  for(i in which(!is.na(forest$treeData$LAstool))) {
+    z <- Htree[i]
+    if(is.na(z)) next
+    out[i] <- exp(-sum(propAbove(z)*k*lai, na.rm = TRUE))
+  }
+  out
 }
