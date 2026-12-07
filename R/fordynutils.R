@@ -117,9 +117,7 @@
   # supported by their inherited root system become ordinary cohorts
   isStool <- !is.na(forest$treeData$LAstool)
   if(any(isStool)) {
-    sp_st <- forest$treeData$Species[isStool]
-    LAallom <- species_parameter(sp_st, SpParams, "SLA")*species_parameter(sp_st, SpParams, "a_fbt")*
-      pmin(100, forest$treeData$DBH[isStool])^species_parameter(sp_st, SpParams, "b_fbt")
+    LAallom <- .inStandTreeLeafArea(forest, SpParams)[isStool]
     grad <- !is.na(LAallom) & (LAallom >= forest$treeData$LAstool[isStool])
     forest$treeData$LAstool[which(isStool)[grad]] <- NA
   }
@@ -682,4 +680,19 @@
   }
   cst = cst[cst$Cover>0,, drop = FALSE]
   return(cst)
+}
+
+## [CTFC patch] Leaf area per tree (m2/ind) that growth() targets for each tree cohort of a
+## forest: allometric foliar biomass with the high-density packing correction and the
+## competition effect of larger trees (same expression as in growth_day_c.cpp)
+.inStandTreeLeafArea <- function(forest, SpParams) {
+  td <- forest$treeData
+  if(is.null(td) || nrow(td) == 0) return(numeric(0))
+  sla <- species_parameter(td$Species, SpParams, "SLA")
+  a_fbt <- species_parameter(td$Species, SpParams, "a_fbt")
+  b_fbt <- species_parameter(td$Species, SpParams, "b_fbt")
+  c_fbt <- species_parameter(td$Species, SpParams, "c_fbt")
+  c_fbt[is.na(c_fbt)] <- 0
+  ltba <- plant_largerTreeBasalArea(forest, SpParams, self_proportion = 1.0)[seq_len(nrow(td))]
+  sla*a_fbt*pmin(100, td$DBH)^b_fbt*exp(-0.0001*pmin(10000, td$N))*exp(c_fbt*ltba)
 }

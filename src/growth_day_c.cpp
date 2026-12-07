@@ -437,8 +437,7 @@ void updateStructuralVariables_c(ModelInput& x,
         // [CTFC patch] stool cohorts: leaf area target is not limited by stool DBH, but by the leaf area
         // that the inherited root system can support
         if((x.internalAllocation.stoolLeafAreaTarget.size() > (size_t) j) && !std::isnan(x.internalAllocation.stoolLeafAreaTarget[j])) {
-          // the root-supported leaf area is also reduced by competition from larger trees (as the allometric target)
-          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]*exp(Cfbt[j]*ltba[j]));
+          x.internalAllocation.leafAreaTarget[j] = std::max(x.internalAllocation.leafAreaTarget[j], x.internalAllocation.stoolLeafAreaTarget[j]); // includes the competition of the pre-cut stand
         }
         // Update LAI_live using the target and living bud percent, if buds can be formed
         LAI_live[j] = x.internalAllocation.leafAreaTarget[j]*(crownBudPercent[j]/100.0)*N[j]/10000.0;

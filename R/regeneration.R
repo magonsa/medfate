@@ -453,15 +453,16 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       if("Age" %in% names(stool_forest$treeData)) stool_forest$treeData$Age <- 0
       if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
       ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
-      ## its inherited root system can support (LAstool, m2/ind): leaf area of the cut tree
-      ## (open-crown allometry) x MEDFATE_RESP_TARGET (default 1). growth() then lets stool leaf
-      ## area grow towards LAstool, independently of stool DBH (see growth_day_c.cpp).
+      ## its inherited root system can support (LAstool, m2/ind): leaf area that the cut tree
+      ## carried in the stand before the cut (allometry with the competition of the pre-cut
+      ## stand) x MEDFATE_RESP_TARGET (default 1). growth() then lets stool leaf area grow
+      ## towards LAstool, independently of stool DBH (see growth_day_c.cpp).
       if(Sys.getenv("MEDFATE_RESP_MECH", "") == "1") {
         resp_G <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TARGET", "1")))
         if(is.na(resp_G)) resp_G <- 1
-        a_fbt <- species_parameter(forest$treeData$Species, SpParams, "a_fbt")
-        sla <- species_parameter(forest$treeData$Species, SpParams, "SLA")
-        LAref <- sla*a_fbt*pmin(100, forest$treeData$DBH)^b_fbt
+        precut_forest <- forest
+        precut_forest$treeData$N <- forest$treeData$N + management_results$N_tree_cut
+        LAref <- .inStandTreeLeafArea(precut_forest, SpParams)
         if("LAstool" %in% names(forest$treeData)) LAref <- pmax(LAref, forest$treeData$LAstool, na.rm = TRUE)
         stool_forest$treeData$LAstool <- LAref*resp_G
       }
