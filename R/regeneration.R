@@ -468,6 +468,13 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
         stool_forest$treeData$LAstool <- LAref*resp_G
       }
       stool_forest$treeData <- stool_forest$treeData[!is.na(stool_forest$treeData$N) & stool_forest$treeData$N > 0, , drop = FALSE]
+      ## [CTFC patch] if MEDFATE_RESP_GROUP = 1, stools created by the same cut are grouped by species
+      ## and 5-cm DBH class (same classes as forest_mergeTrees), to limit the number of cohorts.
+      ## N is summed, DBH is the quadratic mean (basal area is kept), height and roots are
+      ## weighted by basal area and LAstool by N (total root-supported leaf area is kept).
+      if((Sys.getenv("MEDFATE_RESP_GROUP", "") == "1") && nrow(stool_forest$treeData) > 1) {
+        stool_forest$treeData <- .groupStools(stool_forest$treeData)
+      }
     } else {
       N_resprouting_cut <- N_surv_cut*pi*(forest$treeData$DBH/2)^2*1.82*10^(-0.053*5) 
       N_resprouting <- N_resprouting + N_resprouting_cut
@@ -558,4 +565,26 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   # print(resp_forest)
 
   return(resp_forest)
+}
+
+## [CTFC patch] Group stool cohorts (rows of a treeData) by species and 5-cm DBH class
+.groupStools <- function(td) {
+  cls <- floor((td$DBH + 2.5)/5)
+  key <- paste(td$Species, cls, sep = "_")
+  if(!any(duplicated(key))) return(td)
+  ba <- td$N*td$DBH^2
+  wmean <- function(v, w) { if(all(is.na(v))) return(NA_real_); sum(v*w, na.rm = TRUE)/sum(w[!is.na(v)]) }
+  out <- lapply(split(seq_len(nrow(td)), factor(key, levels = unique(key))), function(i) {
+    r <- td[i[1], , drop = FALSE]
+    Ni <- td$N[i]
+    r$N <- sum(Ni)
+    r$DBH <- sqrt(sum(Ni*td$DBH[i]^2)/sum(Ni))
+    r$Height <- wmean(td$Height[i], ba[i])
+    for(nm in intersect(c("Z50", "Z95", "Z100"), names(td))) r[[nm]] <- wmean(td[[nm]][i], ba[i])
+    if("LAstool" %in% names(td)) r$LAstool <- wmean(td$LAstool[i], Ni)
+    r
+  })
+  res <- do.call(rbind, out)
+  row.names(res) <- NULL
+  res
 }
