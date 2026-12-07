@@ -334,8 +334,15 @@ fordyn<-function(forest, soil, SpParams,
     # cat("Resprouting\n")
     # print(resp_forest)
     # cat("Calling next year forest")
+    # [CTFC patch] mean fraction of PAR reaching the ground this year (for stool regrowth)
+    groundLight <- NA_real_
+    if(!is.null(Gi$Stand) && ("LgroundPAR" %in% names(Gi$Stand))) {
+      groundLight <- mean(Gi$Stand$LgroundPAR, na.rm = TRUE)/100
+      if(!is.finite(groundLight)) groundLight <- NA_real_
+    }
     nyf <- .nextYearForest(forest, xo, SpParams, control, 
-                           planted_forest, recr_forest, resp_forest)
+                           planted_forest, recr_forest, resp_forest,
+                           groundLight = groundLight)
 
     forest <- nyf$forest
     if(verboseDyn) {

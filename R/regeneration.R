@@ -451,6 +451,7 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       stool_forest$treeData$DBH <- pmax(recr_dbh, forest$treeData$DBH * resp_F^(1/b_fbt))
       stool_forest$treeData$Height <- pmin(forest$treeData$Height, resp_H)
       stool_forest$treeData$Age <- 0 # [CTFC patch] years since the cut (used by the stool leaf area ceiling)
+      stool_forest$treeData$LightDose <- 0 # [CTFC patch] light received at the ground since the cut
       if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
       ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
       ## its inherited root system can support (LAstool, m2/ind): leaf area that the cut tree
@@ -492,6 +493,7 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   resp_forest <- emptyforest()
   resp_forest$treeData <- forest$treeData
   if("LAstool" %in% names(resp_forest$treeData)) resp_forest$treeData$LAstool <- NA_real_ # [CTFC patch] only stools keep LAstool
+  if("LightDose" %in% names(resp_forest$treeData)) resp_forest$treeData$LightDose <- NA_real_ # [CTFC patch] only stools keep LightDose
   resp_forest$treeData$N <- N_resprouting
   resp_forest$treeData$DBH <- species_parameter(resp_forest$treeData$Species, SpParams, "RecrTreeDBH")
   resp_forest$treeData$DBH[is.na(resp_forest$treeData$DBH)] <- control$recrTreeDBH
@@ -534,8 +536,10 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
 
   ## [CTFC patch] add stool cohorts (not subject to the recruit density cap)
   if(!is.null(stool_forest) && nrow(stool_forest$treeData) > 0) {
-    if(("LAstool" %in% names(stool_forest$treeData)) && !("LAstool" %in% names(resp_forest$treeData))) {
-      resp_forest$treeData$LAstool <- rep(NA_real_, nrow(resp_forest$treeData))
+    for(nm in c("LAstool", "LightDose")) {
+      if((nm %in% names(stool_forest$treeData)) && !(nm %in% names(resp_forest$treeData))) {
+        resp_forest$treeData[[nm]] <- rep(NA_real_, nrow(resp_forest$treeData))
+      }
     }
     comunes <- intersect(names(resp_forest$treeData), names(stool_forest$treeData))
     resp_forest$treeData <- rbind(resp_forest$treeData[, comunes, drop = FALSE],

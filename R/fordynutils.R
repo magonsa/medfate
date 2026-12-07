@@ -5,7 +5,9 @@
   if(!("ObsID" %in% names(forest$treeData))) forest$treeData$ObsID <- as.character(rep(NA, ntree))
   # [CTFC patch] root-supported leaf area of stool cohorts (NA for ordinary cohorts)
   if(!("LAstool" %in% names(forest$treeData))) forest$treeData$LAstool <- as.numeric(rep(NA, ntree))
-  forest$treeData <- forest$treeData[,c("Species", "N", "DBH", "Height", "Z50", "Z95","Z100", "Age", "ObsID", "LAstool")]
+  # [CTFC patch] light received at the ground since the cut by stool cohorts (years x fraction of PAR)
+  if(!("LightDose" %in% names(forest$treeData))) forest$treeData$LightDose <- as.numeric(rep(NA, ntree))
+  forest$treeData <- forest$treeData[,c("Species", "N", "DBH", "Height", "Z50", "Z95","Z100", "Age", "ObsID", "LAstool", "LightDose")]
   nshrub <- nrow(forest$shrubData)
   if(!("Z100" %in% names(forest$shrubData))) forest$shrubData$Z100 <- as.numeric(rep(NA, nshrub))
   if(!("Age" %in% names(forest$shrubData))) forest$shrubData$Age <- as.numeric(rep(NA, nshrub))
@@ -23,20 +25,31 @@
 }
 
 ## [CTFC patch] Leaf area that stools may carry this year: a fraction of the root-supported leaf area
-## that rises with years since the cut (stool Age),
-##   LAstool * (T0 + (1 - T0) * (1 - exp(-Age/tau)))
-## with T0 = MEDFATE_RESP_T0 (default 0.6) and tau = MEDFATE_RESP_TAU (years; 0 or unset = no limit)
+## that rises after the cut,
+##   LAstool * (T0 + (1 - T0) * (1 - exp(-x/tau)))
+## with T0 = MEDFATE_RESP_T0 (default 0.6) and either
+##   - x = light dose (sum over years since the cut of the fraction of PAR reaching the ground) and
+##     tau = MEDFATE_RESP_TAU_LIGHT (years at full light), if this variable is set, or
+##   - x = years since the cut (stool Age) and tau = MEDFATE_RESP_TAU (years).
+## If neither is set (or 0), stools are only limited by LAstool.
 .stoolCeilingVector <- function(forest, ncoh) {
   st <- .stoolTargetVector(forest, ncoh)
+  tauL <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TAU_LIGHT", "0")))
   tau <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_TAU", "0")))
-  if(is.na(tau) || tau <= 0) return(st)
+  useLight <- !is.na(tauL) && tauL > 0
+  if(!useLight && (is.na(tau) || tau <= 0)) return(st)
   t0 <- suppressWarnings(as.numeric(Sys.getenv("MEDFATE_RESP_T0", "0.6")))
   if(is.na(t0)) t0 <- 0.6
   t0 <- min(1, max(0, t0))
   ntree <- nrow(forest$treeData)
-  age <- forest$treeData$Age
-  if(is.null(age) || length(age) != ntree) age <- rep(NA_real_, ntree)
-  f <- t0 + (1 - t0)*(1 - exp(-pmax(0, age)/tau))
+  if(useLight) {
+    x <- forest$treeData$LightDose
+    tau <- tauL
+  } else {
+    x <- forest$treeData$Age
+  }
+  if(is.null(x) || length(x) != ntree) x <- rep(NA_real_, ntree)
+  f <- t0 + (1 - t0)*(1 - exp(-pmax(0, x)/tau))
   f[is.na(f)] <- 1
   st*c(f, rep(1, ncoh - ntree))
 }
@@ -124,7 +137,8 @@
 .nextYearForest<-function(forest, xo, SpParams, control,
                           planted_forest = emptyforest(addcolumns = c("Z100", "Age", "ObsID")),
                           recr_forest = emptyforest(addcolumns = c("Z100", "Age", "ObsID")),
-                          resp_forest = emptyforest(addcolumns = c("Z100", "Age", "ObsID"))) {
+                          resp_forest = emptyforest(addcolumns = c("Z100", "Age", "ObsID")),
+                          groundLight = NA_real_) {
   
   #Check completeness of columns in forest objects
   forest <- .checkForestColumns(forest)
@@ -265,6 +279,15 @@
   
   # 4.1 Increase forest age for existing cohorts
   forest$treeData$Age <- forest$treeData$Age + 1
+  # [CTFC patch] add the fraction of PAR that reached the ground this year to the light dose of stools
+  isStoolD <- !is.na(forest$treeData$LAstool)
+  if(any(isStoolD) && !is.na(groundLight)) {
+    d0 <- forest$treeData$LightDose[isStoolD]
+    d0[is.na(d0)] <- 0
+    forest$treeData$LightDose[isStoolD] <- d0 + min(1, max(0, groundLight))
+  } else if(any(isStoolD)) {
+    forest$treeData$LightDose[isStoolD] <- NA_real_ # ground light not available (e.g. standResults = FALSE): no light limit
+  }
   forest$shrubData$Age <- forest$shrubData$Age + 1
   
   # 4.2 Merge cohorts in forest object
