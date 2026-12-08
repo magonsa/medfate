@@ -450,9 +450,10 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       stool_forest$treeData$N <- N_surv_cut
       stool_forest$treeData$DBH <- pmax(recr_dbh, forest$treeData$DBH * resp_F^(1/b_fbt))
       stool_forest$treeData$Height <- pmin(forest$treeData$Height, resp_H)
-      stool_forest$treeData$Age <- 0 # [CTFC patch] years since the cut (used by the stool leaf area ceiling)
-      stool_forest$treeData$LightDose <- 0 # [CTFC patch] light received at the ground since the cut
-      if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- NA
+      nst <- nrow(stool_forest$treeData)
+      stool_forest$treeData$Age <- rep(0, nst) # [CTFC patch] years since the cut (used by the stool leaf area ceiling)
+      stool_forest$treeData$LightDose <- rep(0, nst) # [CTFC patch] light received since the cut
+      if("ObsID" %in% names(stool_forest$treeData)) stool_forest$treeData$ObsID <- rep(NA, nst)
       ## [CTFC patch, mechanistic] if MEDFATE_RESP_MECH = 1, each stool keeps the leaf area that
       ## its inherited root system can support (LAstool, m2/ind): leaf area that the cut tree
       ## carried in the stand before the cut (allometry with the competition of the pre-cut
@@ -489,8 +490,8 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
       if(is.na(resp_Fs)) resp_Fs <- resp_F
       stool_shrub <- forest$shrubData
       stool_shrub$Cover <- management_results$Cover_shrub_cut*resp_clip_shrubs*resp_Fs
-      if("Age" %in% names(stool_shrub)) stool_shrub$Age <- 0
-      if("ObsID" %in% names(stool_shrub)) stool_shrub$ObsID <- NA
+      if("Age" %in% names(stool_shrub)) stool_shrub$Age <- rep(0, nrow(stool_shrub))
+      if("ObsID" %in% names(stool_shrub)) stool_shrub$ObsID <- rep(NA, nrow(stool_shrub))
       stool_shrub <- stool_shrub[!is.na(stool_shrub$Cover) & stool_shrub$Cover > 0, , drop = FALSE]
       if(is.null(stool_forest)) stool_forest <- emptyforest()
       stool_forest$shrubData <- stool_shrub
@@ -502,8 +503,8 @@ regeneration_resprouting <- function(forest, internalMortality, SpParams, contro
   # Copy forest to inherit species and belowground information
   resp_forest <- emptyforest()
   resp_forest$treeData <- forest$treeData
-  if("LAstool" %in% names(resp_forest$treeData)) resp_forest$treeData$LAstool <- NA_real_ # [CTFC patch] only stools keep LAstool
-  if("LightDose" %in% names(resp_forest$treeData)) resp_forest$treeData$LightDose <- NA_real_ # [CTFC patch] only stools keep LightDose
+  if("LAstool" %in% names(resp_forest$treeData)) resp_forest$treeData$LAstool <- rep(NA_real_, nrow(resp_forest$treeData)) # [CTFC patch] only stools keep LAstool
+  if("LightDose" %in% names(resp_forest$treeData)) resp_forest$treeData$LightDose <- rep(NA_real_, nrow(resp_forest$treeData)) # [CTFC patch] only stools keep LightDose
   resp_forest$treeData$N <- N_resprouting
   resp_forest$treeData$DBH <- species_parameter(resp_forest$treeData$Species, SpParams, "RecrTreeDBH")
   resp_forest$treeData$DBH[is.na(resp_forest$treeData$DBH)] <- control$recrTreeDBH
